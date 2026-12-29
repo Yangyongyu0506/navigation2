@@ -386,17 +386,14 @@ LifecycleManager::destroyBondTimer()
 void
 LifecycleManager::onRclPreshutdown()
 {
+  shutdown_state_->started = true;
   RCLCPP_INFO(
     get_logger(), "Running Nav2 LifecycleManager rcl preshutdown (%s)",
     this->get_name());
 
-  destroyBondTimer();
-
-  /*
-   * Dropping the bond map is what we really need here, but we drop the others
-   * to prevent the bond map being used. Likewise, squash the service thread.
-   */
+  // Stop the timer callbacks before releasing their timers and shared state.
   service_thread_.reset();
+  destroyBondTimer();
   node_names_.clear();
   node_map_.clear();
   bond_map_.clear();
@@ -407,6 +404,7 @@ LifecycleManager::registerRclPreshutdownCallback()
 {
   rclcpp::Context::SharedPtr context = get_node_base_interface()->get_context();
 
+  shutdown_state_ = context->get_sub_context<nav2_util::LifecycleShutdown>();
   preshutdown_cb_handle_ = context->add_pre_shutdown_callback(
     std::bind(&LifecycleManager::onRclPreshutdown, this)
   );
@@ -425,6 +423,10 @@ LifecycleManager::checkBondConnections()
     }
 
     if (bond_map_[node_name]->isBroken()) {
+      // A peer may have entered pre-shutdown while this timer was running.
+      if (shutdown_state_->started) {
+        return;
+      }
       message(
         std::string(
           "Have not received a heartbeat from " + node_name + "."));
@@ -455,6 +457,10 @@ LifecycleManager::checkBondConnections()
 void
 LifecycleManager::checkBondRespawnConnection()
 {
+  if (shutdown_state_->started) {
+    return;
+  }
+
   // First attempt in respawn, start maximum duration to respawn
   if (bond_respawn_start_time_.nanoseconds() == 0) {
     bond_respawn_start_time_ = now();

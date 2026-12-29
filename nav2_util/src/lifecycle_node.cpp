@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "lifecycle_msgs/msg/state.hpp"
+#include "nav2_util/lifecycle_shutdown.hpp"
 
 namespace nav2_util
 {
@@ -102,10 +103,14 @@ void LifecycleNode::register_rcl_preshutdown_callback()
 {
   rclcpp::Context::SharedPtr context = get_node_base_interface()->get_context();
 
+  auto shutdown = context->get_sub_context<LifecycleShutdown>();
   rcl_preshutdown_cb_handle_ = std::make_unique<rclcpp::PreShutdownCallbackHandle>(
     context->add_pre_shutdown_callback(
-      std::bind(&LifecycleNode::on_rcl_preshutdown, this))
-  );
+      [this, shutdown]() {
+        // Notify co-located managers before any node drops its bond.
+        shutdown->started = true;
+        on_rcl_preshutdown();
+      }));
 }
 
 void LifecycleNode::destroyBond()

@@ -20,6 +20,7 @@
 #include "nav2_lifecycle_manager/lifecycle_manager.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
+#include "nav2_util/lifecycle_node.hpp"
 #include "nav2_util/node_thread.hpp"
 #include "nav2_lifecycle_manager/lifecycle_manager_client.hpp"
 
@@ -93,6 +94,23 @@ TEST(LifecycleManagerTest, RemovesCallbackOnComponentUnload)
     EXPECT_EQ(before + 1, context->get_pre_shutdown_callbacks().size());
   }
   EXPECT_EQ(before, context->get_pre_shutdown_callbacks().size());
+}
+
+TEST(LifecycleManagerTest, ShutdownIsScopedToTheComposedContext)
+{
+  const auto context = std::make_shared<rclcpp::Context>();
+  context->init(0, nullptr);
+  const auto state = context->get_sub_context<nav2_util::LifecycleShutdown>();
+  const auto other_context = rclcpp::contexts::get_global_default_context();
+  const auto other = other_context->get_sub_context<nav2_util::LifecycleShutdown>();
+
+  rclcpp::NodeOptions options;
+  options.context(context);
+  auto node = std::make_shared<nav2_util::LifecycleNode>("composed_node", "", options);
+  EXPECT_FALSE(state->started.load());
+  context->shutdown("composition test");
+  EXPECT_TRUE(state->started.load());
+  EXPECT_FALSE(other->started.load());
 }
 
 TEST(LifecycleClientTest, BasicTest)

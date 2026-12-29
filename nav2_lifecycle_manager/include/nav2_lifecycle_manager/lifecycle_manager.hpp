@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "nav2_util/lifecycle_service_client.hpp"
+#include "nav2_util/lifecycle_shutdown.hpp"
 #include "nav2_util/node_thread.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_srvs/srv/empty.hpp"
@@ -201,6 +202,7 @@ protected:
    */
   void registerRclPreshutdownCallback();
   rclcpp::PreShutdownCallbackHandle preshutdown_cb_handle_;
+  std::shared_ptr<nav2_util::LifecycleShutdown> shutdown_state_;
 
   // Timer thread to look at bond connections
   rclcpp::TimerBase::SharedPtr init_timer_;
