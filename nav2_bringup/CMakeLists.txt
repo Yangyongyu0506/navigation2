@@ -19,7 +19,7 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 
   find_package(launch_testing_ament_cmake REQUIRED)
-  add_launch_test(test/test_composition_shutdown.py TIMEOUT 75)
+  add_launch_test(test/test_composition_shutdown.py TIMEOUT 120)
 endif()
 
 ament_package()

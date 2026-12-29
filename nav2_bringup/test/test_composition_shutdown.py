@@ -28,39 +28,41 @@ import launch_testing.actions
 import launch_testing.asserts
 import rclpy
 
-NAMESPACE = f'nav2_shutdown_test_{os.getpid()}'
 
-
-def generate_test_description():
+@launch_testing.parametrize('autostart', [False, True])
+def generate_test_description(autostart):
     """Start the stock bringup in a private namespace without robot hardware."""
+    namespace = f'nav2_shutdown_test_{os.getpid()}_{int(autostart)}'
     share = Path(get_package_share_directory('nav2_bringup'))
     bringup = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(share / 'launch' / 'bringup_launch.py')),
         launch_arguments={
-            'namespace': NAMESPACE,
+            'namespace': namespace,
             'use_namespace': 'True',
             'map': str(share / 'maps' / 'turtlebot3_world.yaml'),
             'use_composition': 'True',
-            'autostart': 'False',
+            'autostart': str(autostart),
         }.items())
-    return LaunchDescription([bringup, launch_testing.actions.ReadyToTest()])
+    return LaunchDescription([bringup, launch_testing.actions.ReadyToTest()]), {
+        'namespace': namespace, 'autostart': autostart,
+    }
 
 
 class TestComposition(unittest.TestCase):
     """Wait for both sets of components before triggering shutdown."""
 
-    def test_components_loaded(self):
+    def test_components_loaded(self, namespace, autostart, proc_output):
         """Verify the managers were loaded into the same container."""
         rclpy.init()
         self.addCleanup(rclpy.shutdown)
-        node = rclpy.create_node('check_components', namespace=NAMESPACE)
+        node = rclpy.create_node('check_components', namespace=namespace)
         self.addCleanup(node.destroy_node)
         client = node.create_client(ListNodes, 'nav2_container/_container/list_nodes')
         self.assertTrue(client.wait_for_service(timeout_sec=10))
         # Both launch files load their lifecycle manager last.
         expected = {
-            f'/{NAMESPACE}/lifecycle_manager_navigation',
-            f'/{NAMESPACE}/lifecycle_manager_localization',
+            f'/{namespace}/lifecycle_manager_navigation',
+            f'/{namespace}/lifecycle_manager_localization',
         }
         deadline = time.monotonic() + 30
         loaded = set()
@@ -70,6 +72,9 @@ class TestComposition(unittest.TestCase):
             self.assertTrue(future.done())
             loaded = set(future.result().full_node_names)
             if expected <= loaded:
+                if autostart:
+                    # Interrupt activation while no odometry transform is available.
+                    proc_output.assertWaitFor('Timed out waiting for transform', timeout=25)
                 return
             time.sleep(0.1)
         self.fail(f'Missing composed nodes: {expected - loaded}')

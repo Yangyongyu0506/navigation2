@@ -214,11 +214,17 @@ LifecycleManager::createBondConnection(const std::string & node_name)
 bool
 LifecycleManager::changeStateForNode(const std::string & node_name, std::uint8_t transition)
 {
+  if (shutdown_state_->started) {
+    return false;
+  }
   message(transition_label_map_[transition] + node_name);
 
-  if (!node_map_[node_name]->change_state(transition) ||
-    !(node_map_[node_name]->get_state() == transition_state_map_[transition]))
-  {
+  const bool changed = node_map_[node_name]->change_state(transition);
+  // An in-flight activation may have been cancelled by a peer's pre-shutdown callback.
+  if (shutdown_state_->started) {
+    return false;
+  }
+  if (!changed || node_map_[node_name]->get_state() != transition_state_map_[transition]) {
     RCLCPP_ERROR(get_logger(), "Failed to change state for node: %s", node_name.c_str());
     return false;
   }
@@ -285,7 +291,9 @@ LifecycleManager::startup()
   if (!changeStateForAllNodes(Transition::TRANSITION_CONFIGURE) ||
     !changeStateForAllNodes(Transition::TRANSITION_ACTIVATE))
   {
-    RCLCPP_ERROR(get_logger(), "Failed to bring up all requested nodes. Aborting bringup.");
+    if (!shutdown_state_->started) {
+      RCLCPP_ERROR(get_logger(), "Failed to bring up all requested nodes. Aborting bringup.");
+    }
     return false;
   }
   message("Managed nodes are active");

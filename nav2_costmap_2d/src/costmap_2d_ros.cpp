@@ -46,6 +46,7 @@
 
 #include "nav2_costmap_2d/layered_costmap.hpp"
 #include "nav2_util/execution_timer.hpp"
+#include "nav2_util/lifecycle_shutdown.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/create_timer_ros.h"
@@ -259,12 +260,14 @@ Costmap2DROS::on_configure(const rclcpp_lifecycle::State & /*state*/)
 }
 
 nav2_util::CallbackReturn
-Costmap2DROS::on_activate(const rclcpp_lifecycle::State & /*state*/)
+Costmap2DROS::on_activate(const rclcpp_lifecycle::State & state)
 {
   RCLCPP_INFO(get_logger(), "Activating");
 
-  costmap_publisher_->on_activate();
-  footprint_pub_->on_activate();
+  // A composed manager can be joining its service thread while that thread waits for
+  // this activation. The context remains valid until pre-shutdown callbacks finish.
+  const auto context = get_node_base_interface()->get_context();
+  const auto shutdown = context->get_sub_context<nav2_util::LifecycleShutdown>();
 
   // First, make sure that the transform between the robot base frame
   // and the global frame is available
@@ -273,7 +276,7 @@ Costmap2DROS::on_activate(const rclcpp_lifecycle::State & /*state*/)
 
   RCLCPP_INFO(get_logger(), "Checking transform");
   rclcpp::Rate r(2);
-  while (rclcpp::ok() &&
+  while (rclcpp::ok(context) && !shutdown->started &&
     !tf_buffer_->canTransform(
       global_frame_, robot_base_frame_, tf2::TimePointZero, &tf_error))
   {
@@ -288,6 +291,13 @@ Costmap2DROS::on_activate(const rclcpp_lifecycle::State & /*state*/)
     r.sleep();
   }
 
+  if (!rclcpp::ok(context) || shutdown->started) {
+    return nav2_util::CallbackReturn::FAILURE;
+  }
+
+  costmap_publisher_->on_activate();
+  footprint_pub_->on_activate();
+
   // Create a thread to handle updating the map
   stopped_ = true;  // to active plugins
   stop_updates_ = false;
@@ -296,6 +306,11 @@ Costmap2DROS::on_activate(const rclcpp_lifecycle::State & /*state*/)
     std::bind(&Costmap2DROS::mapUpdateLoop, this, map_update_frequency_));
 
   start();
+  if (!rclcpp::ok(context) || shutdown->started) {
+    // Roll back the update thread and plugins if the first map update was interrupted.
+    on_deactivate(state);
+    return nav2_util::CallbackReturn::FAILURE;
+  }
 
   // Add callback for dynamic parameters
   dyn_params_handler = this->add_on_set_parameters_callback(
@@ -563,8 +578,10 @@ Costmap2DROS::start()
   stop_updates_ = false;
 
   // block until the costmap is re-initialized.. meaning one update cycle has run
+  const auto context = get_node_base_interface()->get_context();
+  const auto shutdown = context->get_sub_context<nav2_util::LifecycleShutdown>();
   rclcpp::Rate r(20.0);
-  while (rclcpp::ok() && !initialized_) {
+  while (rclcpp::ok(context) && !shutdown->started && !initialized_) {
     RCLCPP_DEBUG(get_logger(), "Sleeping, waiting for initialized_");
     r.sleep();
   }
