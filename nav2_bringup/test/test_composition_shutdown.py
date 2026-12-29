@@ -84,7 +84,11 @@ class TestComposition(unittest.TestCase):
 class TestContainerExit(unittest.TestCase):
     """Check the actual exit status of the container."""
 
-    def test_clean_exit(self, proc_info):
+    def test_clean_exit(self, proc_info, proc_output):
         """Reject termination by a signal or a nonzero exit code."""
         # A successful launch alone can hide a container killed by SIGKILL.
         launch_testing.asserts.assertExitCodes(proc_info, allowable_exit_codes=[0])
+        # A late cleanup can publish to an invalid context even when the process exits 0.
+        output = b''.join(event.text for event in proc_output)
+        self.assertNotIn(b"publisher's context is invalid", output)
+        self.assertNotIn(b'CRITICAL FAILURE: SERVER', output)

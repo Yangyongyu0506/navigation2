@@ -108,7 +108,7 @@ void LifecycleNode::register_rcl_preshutdown_callback()
     context->add_pre_shutdown_callback(
       [this, shutdown]() {
         // Notify co-located managers before any node drops its bond.
-        shutdown->started = true;
+        shutdown->begin();
         on_rcl_preshutdown();
       }));
 }

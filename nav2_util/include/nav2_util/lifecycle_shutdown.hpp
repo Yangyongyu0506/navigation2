@@ -16,6 +16,8 @@
 #define NAV2_UTIL__LIFECYCLE_SHUTDOWN_HPP_
 
 #include <atomic>
+#include <mutex>
+#include <shared_mutex>
 
 namespace nav2_util
 {
@@ -24,7 +26,18 @@ namespace nav2_util
 // pre-shutdown callbacks run, and their order is not guaranteed on Humble.
 struct LifecycleShutdown
 {
+  // Managers can transition different nodes concurrently. A node must not run its
+  // cleanup while its activation is still returning to the inactive state.
+  std::shared_mutex transitions;
   std::atomic_bool started{false};
+
+  void begin()
+  {
+    // First signal cancellation so a costmap waiting for TF can return. Then wait
+    // for pending lifecycle service responses before inspecting the nodes' states.
+    started = true;
+    std::unique_lock<std::shared_mutex> lock(transitions);
+  }
 };
 
 }  // namespace nav2_util

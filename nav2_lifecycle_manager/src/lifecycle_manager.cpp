@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <memory>
+#include <shared_mutex>
 #include <string>
 #include <vector>
 
@@ -214,6 +215,7 @@ LifecycleManager::createBondConnection(const std::string & node_name)
 bool
 LifecycleManager::changeStateForNode(const std::string & node_name, std::uint8_t transition)
 {
+  std::shared_lock<std::shared_mutex> lock(shutdown_state_->transitions);
   if (shutdown_state_->started) {
     return false;
   }
@@ -394,7 +396,7 @@ LifecycleManager::destroyBondTimer()
 void
 LifecycleManager::onRclPreshutdown()
 {
-  shutdown_state_->started = true;
+  shutdown_state_->begin();
   RCLCPP_INFO(
     get_logger(), "Running Nav2 LifecycleManager rcl preshutdown (%s)",
     this->get_name());
