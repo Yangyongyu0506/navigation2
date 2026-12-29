@@ -200,6 +200,7 @@ protected:
    * shutdown() instance function.
    */
   void registerRclPreshutdownCallback();
+  rclcpp::PreShutdownCallbackHandle preshutdown_cb_handle_;
 
   // Timer thread to look at bond connections
   rclcpp::TimerBase::SharedPtr init_timer_;

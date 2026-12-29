@@ -15,6 +15,9 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <chrono>
+#include <string>
+#include <vector>
+#include "nav2_lifecycle_manager/lifecycle_manager.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include "nav2_util/node_thread.hpp"
@@ -78,6 +81,19 @@ private:
   std::shared_ptr<LifecycleNodeTest> lf_node_;
   std::unique_ptr<nav2_util::NodeThread> lf_thread_;
 };
+
+TEST(LifecycleManagerTest, RemovesCallbackOnComponentUnload)
+{
+  const auto context = rclcpp::contexts::get_global_default_context();
+  const auto before = context->get_pre_shutdown_callbacks().size();
+  rclcpp::NodeOptions options;
+  options.append_parameter_override("node_names", std::vector<std::string>{"test_node"});
+  {
+    auto manager = std::make_shared<nav2_lifecycle_manager::LifecycleManager>(options);
+    EXPECT_EQ(before + 1, context->get_pre_shutdown_callbacks().size());
+  }
+  EXPECT_EQ(before, context->get_pre_shutdown_callbacks().size());
+}
 
 TEST(LifecycleClientTest, BasicTest)
 {

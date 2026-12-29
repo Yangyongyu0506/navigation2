@@ -17,6 +17,9 @@ install(DIRECTORY urdf DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   ament_lint_auto_find_test_dependencies()
+
+  find_package(launch_testing_ament_cmake REQUIRED)
+  add_launch_test(test/test_composition_shutdown.py TIMEOUT 75)
 endif()
 
 ament_package()

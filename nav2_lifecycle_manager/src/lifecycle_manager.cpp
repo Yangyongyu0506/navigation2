@@ -45,8 +45,6 @@ LifecycleManager::LifecycleManager(const rclcpp::NodeOptions & options)
   declare_parameter("bond_respawn_max_duration", 10.0);
   declare_parameter("attempt_respawn_reconnection", true);
 
-  registerRclPreshutdownCallback();
-
   node_names_ = get_parameter("node_names").as_string_array();
   get_parameter("autostart", autostart_);
   double bond_timeout_s;
@@ -107,10 +105,15 @@ LifecycleManager::LifecycleManager(const rclcpp::NodeOptions & options)
     });
   diagnostics_updater_.setHardwareID("Nav2");
   diagnostics_updater_.add("Nav2 Health", this, &LifecycleManager::CreateActiveDiagnostic);
+
+  // Register last so a failed constructor cannot leave a callback in the shared context.
+  registerRclPreshutdownCallback();
 }
 
 LifecycleManager::~LifecycleManager()
 {
+  // A component can be unloaded while the container and its context keep running.
+  get_node_base_interface()->get_context()->remove_pre_shutdown_callback(preshutdown_cb_handle_);
   RCLCPP_INFO(get_logger(), "Destroying %s", get_name());
   service_thread_.reset();
 }
@@ -404,7 +407,7 @@ LifecycleManager::registerRclPreshutdownCallback()
 {
   rclcpp::Context::SharedPtr context = get_node_base_interface()->get_context();
 
-  context->add_pre_shutdown_callback(
+  preshutdown_cb_handle_ = context->add_pre_shutdown_callback(
     std::bind(&LifecycleManager::onRclPreshutdown, this)
   );
 }

@@ -134,7 +134,8 @@ def generate_launch_description():
             condition=IfCondition(use_composition),
             name='nav2_container',
             package='rclcpp_components',
-            executable='component_container_isolated',
+            # Humble's isolated container can wait for already stopped executors on shutdown.
+            executable='component_container_mt',
             parameters=[configured_params, {'autostart': autostart}],
             arguments=['--ros-args', '--log-level', log_level],
             remappings=remappings,
